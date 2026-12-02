@@ -1,0 +1,182 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Settings</title>
+<style>
+  :root {
+    --bg: #0f0f0f;
+    --surface: #181818;
+    --surface-2: #272727;
+    --border: #303030;
+    --text: #f1f1f1;
+    --text-dim: #aaaaaa;
+    --accent: #3ea6ff;
+    --on-accent: #0f0f0f;
+    --radius: 12px;
+    --radius-sm: 8px;
+    --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    --ease: 140ms ease;
+  }
+  @media (prefers-reduced-motion: reduce) { :root { --ease: 0ms linear; } }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); color: var(--text); font: 14px/1.5 var(--font); }
+  body { margin: 0; padding: 48px 24px 80px; }
+  main { max-width: 640px; margin: 0 auto; display: grid; gap: 40px; }
+  h1 { font-size: 24px; font-weight: 600; margin: 0; }
+  h2 { font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-dim); margin: 0 0 12px; }
+  section { display: grid; gap: 12px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 18px 20px; }
+  .row + .row { border-top: 1px solid var(--border); }
+  .label { display: grid; gap: 2px; }
+  .label span { color: var(--text-dim); font-size: 13px; }
+  .stack { padding: 18px 20px; display: grid; gap: 14px; }
+  button { font: inherit; cursor: pointer; transition: background var(--ease), color var(--ease), border-color var(--ease); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:disabled { opacity: .45; cursor: default; }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill { border: 1px solid var(--border); background: transparent; color: var(--text); border-radius: 999px; padding: 6px 14px; }
+  .pill:hover { background: var(--surface-2); }
+  .pill:active { background: var(--border); }
+  .pill[aria-checked="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
+  .volume { display: flex; align-items: center; gap: 14px; min-width: 260px; }
+  .volume output { width: 3ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-dim); }
+  input[type=range] { -webkit-appearance: none; appearance: none; flex: 1; height: 4px; border-radius: 2px; background: linear-gradient(var(--text), var(--text)) 0/var(--fill, 100%) 100% no-repeat, var(--surface-2); cursor: pointer; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--text); border: 0; transition: transform var(--ease); }
+  input[type=range]:hover::-webkit-slider-thumb, input[type=range]:active::-webkit-slider-thumb { transform: scale(1.15); }
+  .switch { position: relative; width: 40px; height: 24px; border-radius: 12px; border: 0; background: var(--surface-2); flex: none; }
+  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--text-dim); transition: transform var(--ease), background var(--ease); }
+  .switch[aria-checked="true"] { background: var(--accent); }
+  .switch[aria-checked="true"]::after { transform: translateX(16px); background: var(--on-accent); }
+  .switch:hover { filter: brightness(1.15); }
+  .closed { list-style: none; margin: 0; padding: 0; }
+  .closed li { display: flex; align-items: center; gap: 16px; padding: 14px 20px; }
+  .closed li + li { border-top: 1px solid var(--border); }
+  .closed .what { flex: 1; min-width: 0; }
+  .closed .what div { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .closed .what span { color: var(--text-dim); font-size: 13px; }
+  .btn { border: 1px solid var(--border); background: var(--surface-2); color: var(--text); border-radius: var(--radius-sm); padding: 7px 14px; flex: none; }
+  .btn:hover { background: var(--border); }
+  .btn:active { background: var(--surface); }
+  .empty { padding: 20px; color: var(--text-dim); }
+  .note { color: var(--text-dim); font-size: 13px; margin: 0; }
+  #saved { color: var(--text-dim); font-size: 13px; opacity: 0; transition: opacity var(--ease); }
+  #saved.show { opacity: 1; }
+  ::-webkit-scrollbar { width: 10px; }
+  ::-webkit-scrollbar-thumb { background: var(--surface-2); border-radius: 5px; border: 2px solid var(--bg); }
+  ::-webkit-scrollbar-track { background: transparent; }
+</style>
+</head>
+<body>
+<main>
+  <div style="display:flex;align-items:baseline;justify-content:space-between">
+    <h1>Settings</h1>
+    <span id="saved" role="status" aria-live="polite">Saved</span>
+  </div>
+
+  <section aria-labelledby="h-play">
+    <h2 id="h-play">Every new video</h2>
+    <div class="card">
+      <div class="row">
+        <div class="label">Volume<span>Set when a video starts</span></div>
+        <div class="volume">
+          <input id="volume" type="range" min="0" max="100" step="1" aria-label="Default volume">
+          <output id="volume-out" for="volume"></output>
+        </div>
+      </div>
+      <div class="row">
+        <div class="label">Theater mode<span>Wide player, for pages opened from now on</span></div>
+        <button id="theater" class="switch" role="switch" aria-label="Theater mode"></button>
+      </div>
+      <div class="stack">
+        <div class="label">Quality<span>Best available up to this; lower if the video does not offer it</span></div>
+        <div id="quality" class="pills" role="radiogroup" aria-label="Default quality"></div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-closed">
+    <h2 id="h-closed">Recently closed windows</h2>
+    <div class="card"><ul id="closed" class="closed"></ul></div>
+    <p class="note">Ctrl+Shift+T reopens the last one.</p>
+  </section>
+
+  <section aria-labelledby="h-quit">
+    <h2 id="h-quit">Windows</h2>
+    <div class="card">
+      <div class="row">
+        <div class="label">Close all windows<span>All of them open again on the next start</span></div>
+        <button id="quitall" class="btn">Close all</button>
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+  const send = (m) => window.ipc.postMessage(JSON.stringify(m));
+  const $ = (id) => document.getElementById(id);
+  let state = null;
+  let savedTimer = 0;
+
+  function save() {
+    send({ cmd: "save", settings: state.settings });
+    $("saved").classList.add("show");
+    clearTimeout(savedTimer);
+    savedTimer = setTimeout(() => $("saved").classList.remove("show"), 1200);
+  }
+
+  window.render = (data) => {
+    state = data;
+    const s = data.settings;
+    $("volume").value = s.volume;
+    $("volume-out").value = s.volume;
+    $("volume").style.setProperty("--fill", s.volume + "%");
+    $("theater").setAttribute("aria-checked", s.theater);
+    $("quality").replaceChildren(...data.qualities.map((q) => {
+      const b = document.createElement("button");
+      b.className = "pill";
+      b.setAttribute("role", "radio");
+      b.setAttribute("aria-checked", q.id === s.quality);
+      b.textContent = q.label;
+      b.onclick = () => { s.quality = q.id; save(); render(state); };
+      return b;
+    }));
+    const list = $("closed");
+    if (!data.closed.length) {
+      const li = document.createElement("li");
+      li.className = "empty";
+      li.textContent = "No closed windows yet.";
+      list.replaceChildren(li);
+    } else {
+      list.replaceChildren(...data.closed.map((w, i) => {
+        const li = document.createElement("li");
+        const what = document.createElement("div");
+        what.className = "what";
+        const first = document.createElement("div");
+        first.textContent = w.tabs[0] || "Empty window";
+        const more = document.createElement("span");
+        more.textContent = w.tabs.length === 1 ? "1 tab" : `${w.tabs.length} tabs`;
+        what.append(first, more);
+        const b = document.createElement("button");
+        b.className = "btn";
+        b.textContent = "Reopen";
+        b.onclick = () => send({ cmd: "reopen", i });
+        li.append(what, b);
+        return li;
+      }));
+    }
+  };
+
+  $("volume").oninput = (e) => {
+    state.settings.volume = Number(e.target.value);
+    $("volume-out").value = e.target.value;
+    $("volume").style.setProperty("--fill", e.target.value + "%");
+  };
+  $("volume").onchange = save;
+  $("theater").onclick = () => { state.settings.theater = !state.settings.theater; save(); render(state); };
+  $("quitall").onclick = () => send({ cmd: "quitall" });
+
+  render(/*DATA*/null);
+</script>
+</body>
+</html>

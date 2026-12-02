@@ -1,0 +1,189 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root {
+    /* Matches YouTube's dark theme so bar and page read as one surface. */
+    --bg: #0f0f0f;
+    --tab-hover: #1f1f1f;
+    --tab-active: #272727;
+    --text: #f1f1f1;
+    --text-dim: #aaaaaa;
+    --accent: #3ea6ff;
+    --error-bg: #3a1d1d;
+    --error-text: #ffb4ab;
+    --radius: 8px;
+    --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    --ease: 120ms ease;
+  }
+  @media (prefers-reduced-motion: reduce) { :root { --ease: 0ms linear; } }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 40px; overflow: hidden; background: var(--bg); color: var(--text);
+    font: 13px/1 var(--font); user-select: none;
+  }
+  body { display: flex; align-items: center; gap: 6px; padding: 0 8px; position: relative; }
+  button {
+    font: inherit; color: var(--text-dim); background: transparent; border: 0; border-radius: var(--radius);
+    height: 30px; min-width: 30px; display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; transition: background var(--ease), color var(--ease);
+  }
+  button:hover { background: var(--tab-hover); color: var(--text); }
+  button:active { background: var(--tab-active); }
+  button:focus-visible, .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  /* Tabs and the + button share one row, so + always sits right after the last tab. */
+  #strip { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; }
+  #tabs { flex: 0 1 auto; min-width: 0; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+  #tabs::-webkit-scrollbar { display: none; }
+  #new { flex: none; }
+  .tab {
+    flex: 0 1 220px; width: 220px; min-width: 56px; height: 30px; display: flex; align-items: center; gap: 4px;
+    padding: 0 4px 0 10px; border-radius: var(--radius); color: var(--text-dim);
+    transition: background var(--ease), color var(--ease);
+  }
+  .tab:hover { background: var(--tab-hover); color: var(--text); }
+  .tab.active { background: var(--tab-active); color: var(--text); }
+  .tab.dragging { position: relative; z-index: 1; transition: none; background: var(--tab-active); color: var(--text); }
+  .tab.detaching { opacity: .5; }
+  .tab .title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .tab .close { height: 22px; min-width: 22px; border-radius: 6px; visibility: hidden; }
+  .tab:hover .close, .tab.active .close { visibility: visible; }
+  .tab .close svg { width: 12px; height: 12px; }
+  #toast {
+    position: absolute; right: 8px; top: 5px; height: 30px; padding: 0 12px; display: flex; align-items: center;
+    border-radius: var(--radius); background: var(--error-bg); color: var(--error-text);
+    opacity: 0; transform: translateY(-4px); pointer-events: none;
+    transition: opacity 160ms ease, transform 160ms ease;
+  }
+  #toast.show { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
+</style>
+</head>
+<body>
+  <button id="back" title="Back (Alt+Left)" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+  <button id="forward" title="Forward (Alt+Right)" aria-label="Forward"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
+  <button id="reload" title="Reload (F5)" aria-label="Reload"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
+  <div id="strip">
+    <div id="tabs" role="tablist" aria-label="Tabs"></div>
+    <button id="new" title="New tab (Ctrl+T) &#10;Right click: open YouTube link from clipboard" aria-label="New tab"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  </div>
+  <button id="settings" title="Settings and closed windows" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  <div id="toast" role="status" aria-live="polite"></div>
+<script>
+  const send = (m) => window.ipc.postMessage(JSON.stringify(m));
+  const tabsEl = document.getElementById("tabs");
+  const toastEl = document.getElementById("toast");
+  const closeIcon = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  const DETACH_PX = 30; // how far below/above the bar a tab must be dragged to become a window
+  let drag = null;
+
+  window.render = ({ tabs, active }) => {
+    if (drag) { pending = { tabs, active }; return; } // never rebuild under the user's finger
+    tabsEl.replaceChildren(...tabs.map((t, i) => tabEl(t, i, i === active)));
+    tabsEl.children[active]?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  };
+  let pending = null;
+
+  function tabEl(t, i, isActive) {
+    const el = document.createElement("div");
+    el.className = "tab" + (isActive ? " active" : "");
+    el.setAttribute("role", "tab");
+    el.setAttribute("aria-selected", isActive);
+    el.tabIndex = 0;
+    el.title = t.title;
+    const title = document.createElement("span");
+    title.className = "title";
+    title.textContent = t.title;
+    const close = document.createElement("button");
+    close.className = "close";
+    close.innerHTML = closeIcon;
+    close.title = "Close (Ctrl+W)";
+    close.setAttribute("aria-label", "Close tab");
+    close.tabIndex = -1;
+    close.onpointerdown = (e) => e.stopPropagation();
+    close.onclick = (e) => { e.stopPropagation(); send({ cmd: "close", i }); };
+    el.append(title, close);
+    el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") send({ cmd: "activate", i }); };
+    el.onauxclick = (e) => { if (e.button === 1) send({ cmd: "close", i }); };
+    el.onpointerdown = (e) => {
+      if (e.button !== 0) return;
+      send({ cmd: "activate", i });
+      drag = { i, el, x: e.clientX, moved: false };
+      el.setPointerCapture(e.pointerId);
+    };
+    el.onpointermove = (e) => {
+      if (!drag || drag.el !== el) return;
+      const dx = e.clientX - drag.x;
+      if (!drag.moved && Math.abs(dx) < 5 && e.clientY >= 0 && e.clientY <= 40) return;
+      drag.moved = true;
+      el.classList.add("dragging");
+      el.style.transform = `translateX(${dx}px)`;
+      el.classList.toggle("detaching", outside(e));
+    };
+    el.onpointerup = el.onpointercancel = (e) => {
+      if (!drag || drag.el !== el) return;
+      const d = drag;
+      drag = null;
+      el.style.transform = "";
+      el.classList.remove("dragging", "detaching");
+      if (d.moved) {
+        if (outside(e)) send({ cmd: "detach", i: d.i, x: e.screenX, y: e.screenY });
+        else {
+          const to = dropIndex(e.clientX);
+          if (to !== d.i) send({ cmd: "move", from: d.i, to });
+        }
+      }
+      if (pending) { const p = pending; pending = null; render(p); }
+    };
+    return el;
+  }
+
+  const outside = (e) => e.clientY < -DETACH_PX || e.clientY > 40 + DETACH_PX;
+
+  // The index whose slot the pointer is over, judged by the other tabs' centres.
+  function dropIndex(x) {
+    const rects = [...tabsEl.children].map((c) => c.getBoundingClientRect());
+    let to = 0;
+    rects.forEach((r, j) => { if (x > r.left + r.width / 2) to = j; });
+    return x < rects[0].left + rects[0].width / 2 ? 0 : to;
+  }
+
+  // Where a tab dragged in from another window lands: before the first tab whose centre is right of x.
+  window.insertIndex = (x) => [...tabsEl.children].filter((c) => {
+    const r = c.getBoundingClientRect();
+    return x > r.left + r.width / 2;
+  }).length;
+
+  let toastTimer = 0;
+  window.toast = (msg) => {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2500);
+  };
+
+  document.getElementById("back").onclick = () => send({ cmd: "back" });
+  document.getElementById("forward").onclick = () => send({ cmd: "forward" });
+  document.getElementById("reload").onclick = () => send({ cmd: "reload" });
+  const plus = document.getElementById("new");
+  plus.onclick = () => send({ cmd: "new" });
+  plus.oncontextmenu = (e) => { e.preventDefault(); send({ cmd: "paste" }); };
+  document.getElementById("settings").onclick = () => send({ cmd: "settings" });
+  addEventListener("contextmenu", (e) => e.preventDefault());
+
+  // The same tab shortcuts as inside the YouTube tabs, for when the bar has focus.
+  addEventListener("keydown", (e) => {
+    if (!e.ctrlKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    const key = k === "t" ? (e.shiftKey ? "reopen" : "new") : k === "w" ? "close"
+      : e.key === "Tab" ? (e.shiftKey ? "prev" : "next")
+      : e.key >= "1" && e.key <= "9" ? "tab" + e.key : null;
+    if (!key) return;
+    e.preventDefault();
+    send({ cmd: "key", key });
+  }, true);
+</script>
+</body>
+</html>
