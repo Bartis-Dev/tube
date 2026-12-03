@@ -157,7 +157,8 @@ impl App {
     fn new_window(&mut self, target: &Target, tabs: Tabs, bounds: Option<[f64; 4]>, moving: Option<u64>) -> WindowId {
         let mut wb = WindowBuilder::new().with_title("tube").with_window_icon(Icon::from_resource(1, None).ok()).with_min_inner_size(LogicalSize::new(480.0, 320.0));
         wb = match bounds {
-            Some([x, y, w, h]) => wb.with_position(LogicalPosition::new(x, y)).with_inner_size(LogicalSize::new(w, h)),
+            Some([x, y, w, h]) if on_screen(target, x, y) => wb.with_position(LogicalPosition::new(x, y)).with_inner_size(LogicalSize::new(w, h)),
+            Some([_, _, w, h]) => wb.with_inner_size(LogicalSize::new(w, h)),
             None => wb.with_inner_size(LogicalSize::new(1280.0, 800.0)),
         };
         let window = wb.build(target).expect("create window");
@@ -175,6 +176,7 @@ impl App {
             .with_ipc_handler(move |req| {
                 let _ = p.send_event(Ev::Bar(wid, req.body().clone()));
             })
+            .with_navigation_handler(|url| url.starts_with("about:") || url.starts_with("data:"))
             .build_as_child(&window)
             .expect("create tab bar");
         self.wins.insert(wid, Win { window, bar, tabs, shown: None, fullscreen: false });
@@ -195,7 +197,7 @@ impl App {
         let rect = content_rect(w);
         let builder = if tab.url == SETTINGS_URL {
             let p = self.proxy.clone();
-            let html = SETTINGS_HTML.replace("/*DATA*/null", &self.settings_data().to_string());
+            let html = SETTINGS_HTML.replace("/*DATA*/null", &self.settings_data().to_string().replace('<', "\\u003c"));
             WebViewBuilder::new_with_web_context(&mut self.ctx)
                 .with_html(html)
                 .with_ipc_handler(move |req| {
@@ -259,6 +261,7 @@ impl App {
         w.tabs.activate(i);
         let id = w.tabs.list[i].id;
         let old = w.shown.replace(id);
+        let leave_fullscreen = w.fullscreen && old != Some(id);
         // A tab that just moved to another window is not "left": it keeps running there.
         if let Some(old) = old.filter(|&o| o != id && w.tabs.index_of(o).is_some()) {
             self.leave(old);
@@ -267,6 +270,9 @@ impl App {
             self.build_tab(wid, id);
         }
         self.awake.remove(&id);
+        if leave_fullscreen {
+            self.set_fullscreen(wid, false);
+        }
         let w = &self.wins[&wid];
         let wv = &self.live[&id];
         let _ = wv.set_bounds(content_rect(w));
@@ -315,6 +321,9 @@ impl App {
     /// Returns false when the last window is gone and the app should quit.
     fn close_tab(&mut self, wid: WindowId, i: usize) -> bool {
         let Some(w) = self.wins.get_mut(&wid) else { return true };
+        if w.tabs.list.len() == 1 && i == 0 {
+            return self.close_window(wid);
+        }
         let Some(tab) = w.tabs.take(i) else { return true };
         if w.shown == Some(tab.id) {
             w.shown = None;
@@ -495,7 +504,7 @@ impl App {
             // Ctrl+9 is always the last tab, as in browsers.
             k if k.starts_with("tab") => {
                 if let Ok(d) = k[3..].parse::<usize>() {
-                    self.activate(wid, if d == 9 { n - 1 } else { (d - 1).min(n - 1) });
+                    self.activate(wid, if d == 9 { n - 1 } else { d.saturating_sub(1).min(n - 1) });
                 }
             }
             _ => {}
@@ -687,6 +696,17 @@ impl App {
     }
 }
 
+/// Whether a saved window's title bar would land on a connected monitor.
+fn on_screen(target: &Target, x: f64, y: f64) -> bool {
+    target.available_monitors().any(|m| {
+        let f = m.scale_factor();
+        let p = m.position().to_logical::<f64>(f);
+        let s = m.size().to_logical::<f64>(f);
+        let (cx, cy) = (x + 100.0, y + 15.0);
+        cx >= p.x && cx < p.x + s.width && cy >= p.y && cy < p.y + s.height
+    })
+}
+
 fn window_bounds(w: &Win) -> Option<[f64; 4]> {
     if w.fullscreen || w.window.is_maximized() {
         return None;
@@ -708,9 +728,23 @@ fn dev_log(dir: &std::path::Path, line: &str) {
     }
 }
 
+/// A panic shows a message box and writes crash.log; the app has no console to print to.
+fn crash_dialog(dir: std::path::PathBuf) {
+    std::panic::set_hook(Box::new(move |info| {
+        use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW};
+        let _ = std::fs::write(dir.join("crash.log"), info.to_string());
+        let text = format!(
+            "tube stopped because of an error:\n\n{info}\n\nIf this happens at start, the Microsoft Edge WebView2 runtime may be missing:\nhttps://developer.microsoft.com/microsoft-edge/webview2/\n\nDetails: {}",
+            dir.join("crash.log").display()
+        );
+        unsafe { MessageBoxW(None, &windows::core::HSTRING::from(text), windows::core::w!("tube"), MB_ICONERROR) };
+    }));
+}
+
 fn open_external(url: &str) {
     if url.starts_with("https://") || url.starts_with("http://") {
-        let _ = std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).spawn();
+        let windir = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        let _ = std::process::Command::new(format!(r"{windir}\System32\rundll32.exe")).args(["url.dll,FileProtocolHandler", url]).spawn();
     }
 }
 
@@ -745,6 +779,7 @@ fn clipboard_text() -> Option<String> {
 fn main() {
     let dir = model::data_dir();
     let _ = std::fs::create_dir_all(&dir);
+    crash_dialog(dir.clone());
     let event_loop = EventLoopBuilder::<Ev>::with_user_event().build();
     let proxy = event_loop.create_proxy();
 
@@ -779,7 +814,12 @@ fn main() {
         }
     });
 
+    let mut quit = false;
     event_loop.run(move |event, target, flow| {
+        if quit {
+            *flow = ControlFlow::Exit;
+            return;
+        }
         *flow = ControlFlow::Wait;
         let keep = match event {
             Event::UserEvent(ev) => app.handle(target, ev),
@@ -791,6 +831,7 @@ fn main() {
             _ => true,
         };
         if !keep {
+            quit = true;
             *flow = ControlFlow::Exit;
         }
     });

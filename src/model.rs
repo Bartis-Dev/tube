@@ -237,7 +237,12 @@ pub fn resume_url(url: &str, time: f64) -> String {
 
 fn host(url: &str) -> Option<&str> {
     let rest = url.strip_prefix("https://")?;
-    rest.split(['/', '?', '#']).next()?.split(':').next()
+    let authority = rest.split(['/', '?', '#']).next()?;
+    // "https://youtube.com:x@evil.io/" goes to evil.io: refuse any user info.
+    if authority.contains('@') {
+        return None;
+    }
+    authority.split(':').next()
 }
 
 fn ends(host: &str, domain: &str) -> bool {
@@ -251,7 +256,14 @@ pub fn allowed(url: &str) -> bool {
     }
     let Some(host) = host(url) else { return false };
     // Google sign-in and consent pages hop across google.com and country domains like google.de.
-    ends(host, "youtube.com") || ends(host, "youtu.be") || ends(host, "google.com") || host.split('.').rev().nth(1) == Some("google")
+    ends(host, "youtube.com") || ends(host, "youtu.be") || ends(host, "google.com") || google_cc(host)
+}
+
+/// google.de, accounts.google.fr, ...: Google's two-letter country domains.
+fn google_cc(host: &str) -> bool {
+    let mut labels = host.rsplit('.');
+    let tld = labels.next().unwrap_or("");
+    tld.len() == 2 && tld.bytes().all(|b| b.is_ascii_lowercase()) && labels.next() == Some("google")
 }
 
 /// Clipboard text -> YouTube link to open, or None if it is not one.
@@ -400,7 +412,8 @@ mod tests {
         for ok in [HOME, "https://m.youtube.com/x", "https://youtu.be/a", "https://accounts.google.com/x", "https://www.google.de/x", "about:blank"] {
             assert!(allowed(ok), "{ok}");
         }
-        for no in ["https://example.com/", "http://www.youtube.com/", "https://youtube.com.evil.io/", "https://notyoutube.com/", "javascript:alert(1)"] {
+        for no in ["https://example.com/", "http://www.youtube.com/", "https://youtube.com.evil.io/", "https://notyoutube.com/", "javascript:alert(1)",
+            "https://www.youtube.com:x@evil.io/", "https://youtube.com@evil.io/", "https://google.evil/", "https://google.co.evil.io/"] {
             assert!(!allowed(no), "{no}");
         }
     }
@@ -410,7 +423,7 @@ mod tests {
         assert_eq!(youtube_link(" https://youtu.be/abc \n").as_deref(), Some("https://youtu.be/abc"));
         assert_eq!(youtube_link("http://www.youtube.com/watch?v=a").as_deref(), Some("https://www.youtube.com/watch?v=a"));
         assert_eq!(youtube_link("youtube.com/@channel").as_deref(), Some("https://youtube.com/@channel"));
-        for no in ["https://example.com/x", "hello world", "", "https://accounts.google.com/", "https://youtube.com.evil.io/"] {
+        for no in ["https://example.com/x", "hello world", "", "https://accounts.google.com/", "https://youtube.com.evil.io/", "youtube.com:x@evil.io/"] {
             assert_eq!(youtube_link(no), None, "{no}");
         }
     }
