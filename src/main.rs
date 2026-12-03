@@ -5,6 +5,7 @@
 
 mod instance;
 mod model;
+mod shortcut;
 
 use model::{HOME, MAX_CLOSED, SETTINGS_URL, Session, Settings, Tabs, WinSession};
 use serde::Deserialize;
@@ -15,7 +16,8 @@ use tao::{
     event::{Event, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy, EventLoopWindowTarget},
     platform::windows::WindowExtWindows,
-    window::{Fullscreen, Window, WindowBuilder, WindowId},
+    platform::windows::IconExtWindows,
+    window::{Fullscreen, Icon, Window, WindowBuilder, WindowId},
 };
 use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_3;
 use webview2_com::{ContainsFullScreenElementChangedEventHandler, TrySuspendCompletedHandler};
@@ -74,6 +76,7 @@ enum SettingsCmd {
     Save { settings: Settings },
     Reopen { i: usize },
     Quitall,
+    Shortcut { kind: String, on: bool },
 }
 
 #[derive(Deserialize)]
@@ -152,7 +155,7 @@ impl App {
     /// Opens a window and shows its active tab. `moving`: a live tab coming from another window,
     /// whose WebView is moved in before it is shown, so it neither reloads nor stops playing.
     fn new_window(&mut self, target: &Target, tabs: Tabs, bounds: Option<[f64; 4]>, moving: Option<u64>) -> WindowId {
-        let mut wb = WindowBuilder::new().with_title("tube").with_min_inner_size(LogicalSize::new(480.0, 320.0));
+        let mut wb = WindowBuilder::new().with_title("tube").with_window_icon(Icon::from_resource(1, None).ok()).with_min_inner_size(LogicalSize::new(480.0, 320.0));
         wb = match bounds {
             Some([x, y, w, h]) => wb.with_position(LogicalPosition::new(x, y)).with_inner_size(LogicalSize::new(w, h)),
             None => wb.with_inner_size(LogicalSize::new(1280.0, 800.0)),
@@ -453,7 +456,8 @@ impl App {
             })
             .collect();
         let qualities: Vec<_> = model::QUALITIES.iter().map(|(id, label)| serde_json::json!({ "id": id, "label": label })).collect();
-        serde_json::json!({ "settings": self.settings, "qualities": qualities, "closed": closed })
+        let shell = serde_json::json!({ "startmenu": shortcut::exists("startmenu"), "autostart": shortcut::exists("autostart") });
+        serde_json::json!({ "settings": self.settings, "qualities": qualities, "closed": closed, "shell": shell })
     }
 
     fn refresh_settings_pages(&self) {
@@ -556,6 +560,20 @@ impl App {
                 }
             }
             SettingsCmd::Reopen { i } => self.reopen(target, i),
+            SettingsCmd::Shortcut { kind, on } => {
+                // The page re-renders from the files, so a failed switch flips back.
+                if let Err(e) = shortcut::set(&kind, on) {
+                    self.refresh_settings_pages();
+                    let msg = serde_json::to_string(&format!("Could not change the entry: {e}")).unwrap();
+                    for t in self.wins.values().flat_map(|w| w.tabs.list.iter()).filter(|t| t.url == SETTINGS_URL) {
+                        if let Some(wv) = self.live.get(&t.id) {
+                            let _ = wv.evaluate_script(&format!("showError({msg})"));
+                        }
+                    }
+                    return true;
+                }
+                self.refresh_settings_pages();
+            }
             SettingsCmd::Quitall => {
                 self.save();
                 return false;

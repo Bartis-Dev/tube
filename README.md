@@ -27,6 +27,7 @@ Windows 11). Sign in on youtube.com inside tube once; the login is kept.
 | Reopen a closed window | Ctrl+Shift+T, or Settings (gear) > Recently closed windows |
 | Close all windows, reopen them on the next start | Settings > Close all, or the taskbar's "Close all windows" |
 | Default volume, quality, theater mode | Settings (gear, right end of the tab bar) |
+| Find tube in Windows search, start it at sign-in | Settings > Windows > Show in Start menu / Start with Windows |
 | Back / forward / reload | buttons, Alt+Left / Alt+Right, F5 |
 
 Starting tube.exe while it runs opens a new window in the running tube.
@@ -37,9 +38,16 @@ Links to other sites open in the default browser.
 ## Build
 
 ```
-cargo test
-cargo build --release
+powershell -File build.ps1
 ```
+
+`build.ps1` runs the tests and the release build with the SDK paths set by hand (the Windows SDK
+on this machine is not registered, so plain `cargo build` fails with `link.exe`/`libucrt.lib`
+errors). Run it from PowerShell, not Git Bash: Git Bash's own `link` shadows the MSVC linker.
+The app icon is `assets/tube.ico`, embedded by `build.rs`.
+
+The Start menu and autostart switches write `tube.lnk` into the user's Start menu folder
+(`Programs` and `Programs\Startup`), pointing at the tube.exe that is running.
 
 Data lives in `%LOCALAPPDATA%\tube`: `session.json` (windows, tabs, positions, closed
 windows), `settings.json` and `webview\` (the WebView2 profile with the YouTube login).

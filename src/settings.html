@@ -106,10 +106,20 @@
     <h2 id="h-quit">Windows</h2>
     <div class="card">
       <div class="row">
+        <div class="label">Show in Start menu<span>Find tube in Windows search and pin it</span></div>
+        <button id="startmenu" class="switch" role="switch" aria-label="Show in Start menu"></button>
+      </div>
+      <div class="row">
+        <div class="label">Start with Windows<span>Opens your last windows when you sign in</span></div>
+        <button id="autostart" class="switch" role="switch" aria-label="Start with Windows"></button>
+      </div>
+      <div class="row">
         <div class="label">Close all windows<span>All of them open again on the next start</span></div>
         <button id="quitall" class="btn">Close all</button>
       </div>
     </div>
+    <p id="shell-error" class="note" role="alert" hidden></p>
+    <p class="note">Both entries point at this tube.exe. Moved the exe? Switch them off and on again.</p>
   </section>
 </main>
 <script>
@@ -132,6 +142,8 @@
     $("volume-out").value = s.volume;
     $("volume").style.setProperty("--fill", s.volume + "%");
     $("theater").setAttribute("aria-checked", s.theater);
+    $("startmenu").setAttribute("aria-checked", data.shell.startmenu);
+    $("autostart").setAttribute("aria-checked", data.shell.autostart);
     $("quality").replaceChildren(...data.qualities.map((q) => {
       const b = document.createElement("button");
       b.className = "pill";
@@ -174,6 +186,10 @@
   };
   $("volume").onchange = save;
   $("theater").onclick = () => { state.settings.theater = !state.settings.theater; save(); render(state); };
+  for (const kind of ["startmenu", "autostart"]) {
+    $(kind).onclick = () => { $("shell-error").hidden = true; send({ cmd: "shortcut", kind, on: !state.shell[kind] }); };
+  }
+  window.showError = (msg) => { $("shell-error").textContent = msg; $("shell-error").hidden = false; };
   $("quitall").onclick = () => send({ cmd: "quitall" });
 
   render(/*DATA*/null);
